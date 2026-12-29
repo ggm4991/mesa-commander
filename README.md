@@ -1,43 +1,49 @@
 # Mesa Commander
 
-Contador de vidas para partidas de Magic: The Gathering en formato Commander que,
-al terminar, guarda la partida y mantiene una clasificación de la mesa.
+Aplicación para partidas de Magic: The Gathering en formato Commander: contador de vidas, herramientas de mesa e historial.
 
-## Abrirlo
+## Requisitos
+- Node.js 22 (fijado en `package.json` mediante Volta).
+- npm.
 
-Doble clic en `app.html`. No hay que instalar nada ni compilar nada: es un único
-archivo con todo dentro y funciona sin conexión.
-
-Para usarlo en el móvil, abre el archivo desde el navegador y añádelo a la pantalla
-de inicio.
-
-## Qué hace
-
-**Durante la partida.** De uno a seis jugadores, con la mesa dispuesta como os
-sentáis de verdad y cada asiento girado hacia su sitio. Vidas con pulsación larga,
-daño de comandante que descuenta vida y elimina a los 21, contadores de infectar,
-experiencia, energía, impuesto de comandante, tesoros, tormenta y maná. Monarca con
-corona arrastrable, iniciativa, bendición de la ciudad, día y noche. Cronómetro por
-turno con aviso en rojo el último minuto y alarma al pasarse. Dados, sorteo de quién
-empieza y deshacer.
-
-**Al terminar.** Eliges ganador o empate y la partida entra sola en el registro con
-lo que la app ya sabe: el turno más largo de cada uno, las veces que se pasaron de
-tiempo y las jugadas que retiraron.
-
-**El registro.** Clasificación ordenable, ficha por jugador con buscador de partidas,
-y alta, edición y borrado a mano.
-
-## Datos
-
-Todo se guarda en el navegador. Desde el enlace de copia de seguridad se exporta e
-importa un único archivo JSON con partidas, perfiles y ajustes, con opción de
-reemplazar todo o de combinar sin duplicar.
-
-## Pruebas
-
+## Desarrollo
 ```bash
-npm test
+npm install
+npm run dev
 ```
 
-Ver `CLAUDE.md` para la arquitectura y las convenciones del código.
+## Comprobaciones
+```bash
+npm test                 # suite completa de Vitest
+npm test -- tests/motor  # pruebas de un directorio
+npm run lint             # oxlint sobre src/ y tests/
+npm run build            # TypeScript + build de Vite
+npm run preview          # sirve dist/
+```
+
+## Android
+```bash
+npm run build
+npx cap sync android
+cd android
+./gradlew.bat assembleDebug
+```
+Requiere SDK de Android y JDK 21. El APK se genera en
+`android/app/build/outputs/apk/debug/app-debug.apk`.
+
+## Aplicación web instalable
+El build incluye la configuración PWA. Despliega `dist/` en un servidor HTTPS
+compatible para probar la instalación web.
+
+## Arquitectura
+- `src/motor/`: reglas y estado de partida, independientes de React.
+- `src/almacenamiento/`: persistencia local y migraciones.
+- `src/componentes/`, `src/tablero/` y `src/paginas/`: interfaz.
+- `src/registro/`: historial, clasificación y copias de seguridad.
+- `src/red/`: integración con Scryfall.
+- `src/sync/`: diseño preliminar de sincronización.
+- `tests/`: pruebas con Vitest y Testing Library.
+
+La implementación original se conserva en `docs/legado/app.html`; no forma
+parte del build ni del flujo de desarrollo. Consulta [CLAUDE.md](CLAUDE.md)
+para las convenciones e invariantes y `docs/decisiones/` para los ADR.

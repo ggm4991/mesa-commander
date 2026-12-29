@@ -6,6 +6,11 @@ en el que se convierte en una versión con fecha.
 
 ## [Unreleased]
 
+### Changed
+
+- La aplicación monolítica y sus pruebas heredadas dejan de ser parte del flujo activo. La referencia histórica queda en `docs/legado/app.html`; `npm test` ejecuta Vitest sobre `tests/`.
+
+
 ### Added
 
 - La vista previa de la mesa (pantalla de inicio) muestra un adelanto de la
