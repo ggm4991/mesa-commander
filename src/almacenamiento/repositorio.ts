@@ -6,6 +6,7 @@ import { CONFIG_POR_DEFECTO } from './tipos'
 import type { AlmacenPersistente, Config } from './tipos'
 
 async function leer<T>(almacen: AlmacenPersistente, clave: string): Promise<T | null> {
+  await (colasEscritura.get(almacen) ?? Promise.resolve())
   const r = await almacen.get(clave)
   if (r.value === null) return null
   try {
