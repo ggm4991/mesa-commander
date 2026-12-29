@@ -47,14 +47,15 @@ export function useConfig(): UseConfig {
         mostrarAviso('No se puede modificar la configuración mientras no pueda leerse el almacenamiento.')
         return
       }
-      const nueva = { ...configRef.current, ...cambios }
-      configRef.current = nueva
-      setConfig(nueva)
+      const anterior = configRef.current
+      const nueva = { ...anterior, ...cambios }
       const guardada = await guardarConfig(almacen, nueva)
       if (!guardada) {
-        configRef.current = { ...configRef.current, ...cambios }
         mostrarAviso('No se pudo guardar la configuración.')
+        return
       }
+      configRef.current = nueva
+      setConfig(nueva)
     },
     [almacen, errorLectura, mostrarAviso],
   )
