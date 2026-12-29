@@ -139,9 +139,17 @@ describe('un almacén que falla', () => {
     set: () => Promise.reject(new Error('sin espacio')),
   }
 
-  it('leer devuelve null en vez de lanzar', async () => {
-    expect(await leerPartidas(almacenRoto)).toEqual([])
-    expect(await leerConfig(almacenRoto)).toEqual({ vidaInicial: 40, limiteTurno: 0, disposicion: {}, sonido: true })
+  it('propaga los errores de lectura para no confundirlos con datos vacíos', async () => {
+    await expect(leerPartidas(almacenRoto)).rejects.toThrow('sin conexión')
+    await expect(leerConfig(almacenRoto)).rejects.toThrow('sin conexión')
+  })
+
+  it('propaga la corrupción JSON en lugar de devolver valores por defecto', async () => {
+    const almacen = crearAlmacenMemoria()
+    await almacen.set('mesa:partidas', '{json roto')
+    await expect(leerPartidas(almacen)).rejects.toThrow('están dañados')
+    await almacen.set('mesa:config', '{json roto')
+    await expect(leerConfig(almacen)).rejects.toThrow('están dañados')
   })
 
   it('guardar devuelve false en vez de lanzar', async () => {
