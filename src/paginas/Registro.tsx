@@ -32,8 +32,8 @@ type EstadoModal =
 export function Registro() {
   const almacen = useAlmacen()
   const mostrarAviso = useAviso()
-  const { perfiles, adoptar: adoptarPerfiles } = usePerfiles()
-  const { config, adoptar: adoptarConfig } = useConfig()
+  const { perfiles, cargando: cargandoPerfiles, adoptar: adoptarPerfiles } = usePerfiles()
+  const { config, cargando: cargandoConfig, adoptar: adoptarConfig } = useConfig()
 
   const [partidas, setPartidas] = useState<Partida[] | null>(null)
   const [errorCarga, setErrorCarga] = useState(false)
@@ -115,6 +115,10 @@ export function Registro() {
   }
 
   const reemplazarTodo = async (d: PaqueteRevisado) => {
+    if (cargandoPerfiles || cargandoConfig) {
+      mostrarAviso('Espera a que terminen de cargarse los perfiles y la configuración antes de restaurar.')
+      return
+    }
     const configFinal = d.config ? { ...config, ...d.config } : undefined
     const resultado = await guardarDatosAtomicos(almacen, {
       partidas: d.partidas,
@@ -137,6 +141,10 @@ export function Registro() {
   }
 
   const combinar = async (d: PaqueteRevisado) => {
+    if (cargandoPerfiles || cargandoConfig) {
+      mostrarAviso('Espera a que terminen de cargarse los perfiles y la configuración antes de combinar datos.')
+      return
+    }
     const ids = new Set(partidas.map((g) => g.id))
     const huellas = new Set(partidas.map(huellaPartida))
     const partidasFinal = [...partidas]
@@ -181,6 +189,10 @@ export function Registro() {
   }
 
   const restaurarEjemplo = async () => {
+    if (cargandoPerfiles || cargandoConfig) {
+      mostrarAviso('Espera a que terminen de cargarse los perfiles y la configuración antes de restaurar el ejemplo.')
+      return
+    }
     const partidasEjemplo = partidasDemo()
     const perfilesEjemplo = perfilesDemo()
     const resultado = await guardarDatosAtomicos(almacen, { partidas: partidasEjemplo, perfiles: perfilesEjemplo })
