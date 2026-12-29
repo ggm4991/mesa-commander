@@ -120,7 +120,10 @@ export function Registro() {
       mostrarAviso('Las partidas se guardaron, pero falló el guardado de perfiles. Revisa los datos antes de continuar.')
       return
     }
-    if (d.config) await actualizarConfig(d.config)
+    if (d.config && !(await actualizarConfig(d.config))) {
+      mostrarAviso('Las partidas y perfiles se guardaron, pero falló la configuración. La restauración no se completó.')
+      return
+    }
     setModal(null)
     setVista({ tipo: 'ranking' })
     mostrarAviso('Datos reemplazados')
