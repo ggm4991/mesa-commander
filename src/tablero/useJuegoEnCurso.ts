@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { guardarJuego } from '../almacenamiento/repositorio'
+import { useAviso } from '../componentes/comunes/contextoAviso'
 import { deshacer as deshacerMotor, foto as fotoMotor } from '../motor/deshacer'
 import type { Juego } from '../motor/tipos'
 import { useAlmacen } from '../contextos/AlmacenContexto'
@@ -22,6 +23,8 @@ export interface UseJuegoEnCurso {
  */
 export function useJuegoEnCurso(inicial: Juego): UseJuegoEnCurso {
   const almacen = useAlmacen()
+  const mostrarAviso = useAviso()
+  const avisoPersistenciaRef = useRef(false)
   const [juego, setJuegoState] = useState<Juego>(inicial)
   const juegoRef = useRef(inicial)
   const ultimaFotoRef = useRef(0)
@@ -30,9 +33,16 @@ export function useJuegoEnCurso(inicial: Juego): UseJuegoEnCurso {
     (siguiente: Juego) => {
       juegoRef.current = siguiente
       setJuegoState(siguiente)
-      guardarJuego(almacen, siguiente)
+      void guardarJuego(almacen, siguiente).then((guardado) => {
+        if (!guardado && !avisoPersistenciaRef.current) {
+          avisoPersistenciaRef.current = true
+          mostrarAviso('No se pudo guardar el estado de la partida. Evita cerrar la aplicación hasta recuperar el almacenamiento.')
+        } else if (guardado) {
+          avisoPersistenciaRef.current = false
+        }
+      })
     },
-    [almacen],
+    [almacen, mostrarAviso],
   )
 
   const mutar = useCallback<UseJuegoEnCurso['mutar']>(

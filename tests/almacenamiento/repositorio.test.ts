@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { crearAlmacenMemoria } from '../../src/almacenamiento/adaptadorMemoria'
 import {
   guardarConfig,
+  guardarDatosAtomicos,
   guardarJuego,
   guardarPartidas,
   guardarPerfiles,
@@ -139,12 +140,71 @@ describe('un almacén que falla', () => {
     set: () => Promise.reject(new Error('sin espacio')),
   }
 
-  it('leer devuelve null en vez de lanzar', async () => {
-    expect(await leerPartidas(almacenRoto)).toEqual([])
-    expect(await leerConfig(almacenRoto)).toEqual({ vidaInicial: 40, limiteTurno: 0, disposicion: {}, sonido: true })
+  it('propaga los errores de lectura para no confundirlos con datos vacíos', async () => {
+    await expect(leerPartidas(almacenRoto)).rejects.toThrow('sin conexión')
+    await expect(leerConfig(almacenRoto)).rejects.toThrow('sin conexión')
+  })
+
+  it('propaga la corrupción JSON en lugar de devolver valores por defecto', async () => {
+    const almacen = crearAlmacenMemoria()
+    await almacen.set('mesa:partidas', '{json roto')
+    await expect(leerPartidas(almacen)).rejects.toThrow('están dañados')
+    await almacen.set('mesa:config', '{json roto')
+    await expect(leerConfig(almacen)).rejects.toThrow('están dañados')
   })
 
   it('guardar devuelve false en vez de lanzar', async () => {
     expect(await guardarPartidas(almacenRoto, [])).toBe(false)
+  })
+})
+
+
+describe('escrituras de varias claves', () => {
+  it('restaura los valores anteriores si una escritura del lote falla parcialmente', async () => {
+    const datos = new Map<string, string>([
+      ['mesa:partidas', JSON.stringify([partida('anterior', '2026-01-01')])],
+      ['mesa:config', JSON.stringify({ vidaInicial: 30, limiteTurno: 0, disposicion: {}, sonido: true })],
+    ])
+    let fallarUnaVez = true
+    const almacen: AlmacenPersistente = {
+      get: async (clave) => ({ value: datos.get(clave) ?? null }),
+      set: async (clave, valor) => {
+        // Simula un adaptador que llega a escribir y después comunica un error.
+        datos.set(clave, valor)
+        if (clave === 'mesa:config' && fallarUnaVez) {
+          fallarUnaVez = false
+          throw new Error('fallo tras escribir')
+        }
+      },
+    }
+
+    const resultado = await guardarDatosAtomicos(almacen, {
+      partidas: [partida('nueva', '2026-02-01')],
+      config: { vidaInicial: 40, limiteTurno: 0, disposicion: {}, sonido: true },
+    })
+
+    expect(resultado).toEqual({ ok: false, rollbackOk: true })
+    expect(await leerPartidas(almacen)).toEqual([partida('anterior', '2026-01-01')])
+    expect(await leerConfig(almacen)).toEqual({ vidaInicial: 30, limiteTurno: 0, disposicion: {}, sonido: true })
+  })
+
+  it('informa si también falla la recuperación de los datos anteriores', async () => {
+    const datos = new Map<string, string>([['mesa:partidas', JSON.stringify([partida('anterior', '2026-01-01')])]])
+    let escrituras = 0
+    const almacen: AlmacenPersistente = {
+      get: async (clave) => ({ value: datos.get(clave) ?? null }),
+      set: async (clave, valor) => {
+        escrituras++
+        datos.set(clave, valor)
+        if (escrituras === 2 || escrituras === 3) throw new Error('fallo de escritura y rollback')
+      },
+    }
+
+    const resultado = await guardarDatosAtomicos(almacen, {
+      partidas: [partida('nueva', '2026-02-01')],
+      config: { vidaInicial: 40, limiteTurno: 0, disposicion: {}, sonido: true },
+    })
+
+    expect(resultado).toEqual({ ok: false, rollbackOk: false })
   })
 })

@@ -42,13 +42,15 @@ export function Previa({ onIrAlTablero }: Props) {
   const almacen = useAlmacen()
   const mostrarAviso = useAviso()
   const { perfiles, cargando: cargandoPerfiles, guardarTodos } = usePerfiles()
-  const { config, actualizar: actualizarConfig } = useConfig()
+  const { config, cargando: cargandoConfig, actualizar: actualizarConfig } = useConfig()
 
   const [mesa, setMesa] = useState<(Asiento | null)[]>([null, null, null, null])
   const [inicia, setInicia] = useState<number | null>(null)
   const [modal, setModal] = useState<EstadoModal | null>(null)
   const [valorVida, setValorVida] = useState('')
   const [juego, setJuego] = useState<Juego | null>(null)
+  const [errorLecturaJuego, setErrorLecturaJuego] = useState(false)
+  const [cargandoJuego, setCargandoJuego] = useState(true)
 
   const sembrado = useRef(false)
   useEffect(() => {
@@ -60,8 +62,15 @@ export function Previa({ onIrAlTablero }: Props) {
   }, [cargandoPerfiles, perfiles])
 
   useEffect(() => {
-    leerJuego(almacen).then(setJuego)
-  }, [almacen])
+    leerJuego(almacen).then((guardado) => {
+      setJuego(guardado)
+      setCargandoJuego(false)
+    }).catch(() => {
+      setErrorLecturaJuego(true)
+      setCargandoJuego(false)
+      mostrarAviso('No se pudo leer la partida guardada. No iniciaremos otra para evitar sobrescribir datos.')
+    })
+  }, [almacen, mostrarAviso])
 
   const dispo = dispoActual(mesa.length, config.disposicion)
 
@@ -117,7 +126,8 @@ export function Previa({ onIrAlTablero }: Props) {
     setMesa((m) => m.map((s, idx) => (idx === indice ? asientoDesde(perfil, mazo) : s)))
     if (mazo && perfil.ultimo !== mazo.id) {
       const actualizado = { ...perfil, ultimo: mazo.id }
-      await guardarTodos(perfiles.map((p) => (p.id === actualizado.id ? actualizado : p)))
+      const guardados = await guardarTodos(perfiles.map((p) => (p.id === actualizado.id ? actualizado : p)))
+      if (!guardados) mostrarAviso('No se pudo actualizar el último mazo del perfil.')
     }
     setModal(null)
   }
@@ -125,19 +135,29 @@ export function Previa({ onIrAlTablero }: Props) {
   const guardarPerfil = async (perfil: Perfil, alGuardarExtra?: (perfil: Perfil) => void) => {
     const i = perfiles.findIndex((x) => x.id === perfil.id)
     const nuevos = i >= 0 ? perfiles.map((x, idx) => (idx === i ? perfil : x)) : [...perfiles, perfil]
-    await guardarTodos(nuevos)
+    const guardados = await guardarTodos(nuevos)
+    if (!guardados) return
     setModal(null)
     alGuardarExtra?.(perfil)
     mostrarAviso('Perfil guardado')
   }
 
   const eliminarPerfil = async (id: string) => {
-    await guardarTodos(perfiles.filter((x) => x.id !== id))
+    const guardados = await guardarTodos(perfiles.filter((x) => x.id !== id))
+    if (!guardados) return
     setModal(null)
     mostrarAviso('Perfil eliminado')
   }
 
   const manejarEmpezar = async () => {
+    if (cargandoJuego || cargandoPerfiles || cargandoConfig) {
+      mostrarAviso('Espera a que termine la carga de los datos antes de iniciar una partida.')
+      return
+    }
+    if (errorLecturaJuego) {
+      mostrarAviso('No se puede iniciar otra partida hasta resolver el problema de almacenamiento.')
+      return
+    }
     const gente = mesa.filter((s): s is Asiento => s != null)
     if (gente.length < 1) {
       mostrarAviso('Sienta al menos a un jugador')
@@ -154,12 +174,20 @@ export function Previa({ onIrAlTablero }: Props) {
       dispo,
       turnoInicial: inicia,
     })
-    await guardarJuego(almacen, nuevoJuego)
+    const guardado = await guardarJuego(almacen, nuevoJuego)
+    if (!guardado) {
+      mostrarAviso('No se pudo guardar la partida. No se ha iniciado.')
+      return
+    }
     onIrAlTablero(nuevoJuego)
   }
 
   const confirmarDescartar = async () => {
-    await guardarJuego(almacen, null)
+    const eliminado = await guardarJuego(almacen, null)
+    if (!eliminado) {
+      mostrarAviso('No se pudo descartar la partida. Se conserva el estado guardado.')
+      return
+    }
     setJuego(null)
     setModal(null)
   }
@@ -297,7 +325,7 @@ export function Previa({ onIrAlTablero }: Props) {
         </p>
 
         <div className="actions" style={{ marginTop: 30 }}>
-          <button className="btn primary" style={{ padding: '12px 22px', fontSize: 16 }} onClick={manejarEmpezar}>
+          <button className="btn primary" style={{ padding: '12px 22px', fontSize: 16 }} onClick={manejarEmpezar} disabled={cargandoJuego || cargandoPerfiles || cargandoConfig}>
             Empezar partida
           </button>
           <button className="btn" onClick={() => setModal({ tipo: 'dado' })}>

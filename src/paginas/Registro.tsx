@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { guardarPartidas, leerPartidas } from '../almacenamiento/repositorio'
+import { guardarDatosAtomicos, guardarPartidas, leerPartidas } from '../almacenamiento/repositorio'
 import { useAviso } from '../componentes/comunes/contextoAviso'
 import { useAlmacen } from '../contextos/AlmacenContexto'
 import { useConfig } from '../contextos/useConfig'
@@ -32,10 +32,11 @@ type EstadoModal =
 export function Registro() {
   const almacen = useAlmacen()
   const mostrarAviso = useAviso()
-  const { perfiles, guardarTodos: guardarPerfiles } = usePerfiles()
-  const { config, actualizar: actualizarConfig } = useConfig()
+  const { perfiles, cargando: cargandoPerfiles, adoptar: adoptarPerfiles } = usePerfiles()
+  const { config, cargando: cargandoConfig, adoptar: adoptarConfig } = useConfig()
 
   const [partidas, setPartidas] = useState<Partida[] | null>(null)
+  const [errorCarga, setErrorCarga] = useState(false)
   // Optimista: solo se pone en falso si un guardado de verdad falla, igual que
   // `persistente` en app.html se ponía a `true` en el primer `escribir()` que
   // funcionaba y a `false` en el primero que no.
@@ -46,9 +47,13 @@ export function Registro() {
   const [modal, setModal] = useState<EstadoModal | null>(null)
 
   useEffect(() => {
-    leerPartidas(almacen).then(setPartidas)
-  }, [almacen])
+    leerPartidas(almacen).then(setPartidas).catch(() => {
+      setErrorCarga(true)
+      mostrarAviso('No se pudo leer el registro. No se mostrarán datos vacíos para evitar sobrescribirlos.')
+    })
+  }, [almacen, mostrarAviso])
 
+  if (errorCarga) return <div className="wrap page on"><p role="alert">No se pudo cargar el registro. Tus datos no se han modificado. Recarga cuando el almacenamiento vuelva a estar disponible.</p></div>
   if (!partidas) return null
 
   // Si el jugador de la ficha abierta ya no existe (se borró su única partida, o
@@ -61,9 +66,10 @@ export function Registro() {
   }
 
   const guardarPartidasLocal = async (nuevas: Partida[]) => {
-    setPartidas(nuevas)
     const ok = await guardarPartidas(almacen, nuevas)
     setPersistente(ok)
+    if (ok) setPartidas(nuevas)
+    else mostrarAviso('No se pudieron guardar los cambios. Se mantiene el registro anterior.')
     return ok
   }
 
@@ -85,13 +91,13 @@ export function Registro() {
   const guardarFormulario = async (partida: Partida) => {
     const i = partidas.findIndex((p) => p.id === partida.id)
     const nuevas = i >= 0 ? partidas.map((p, idx) => (idx === i ? partida : p)) : [...partidas, partida]
-    await guardarPartidasLocal(nuevas)
+    if (!(await guardarPartidasLocal(nuevas))) return
     setModal(null)
     mostrarAviso(modal?.tipo === 'formulario' && modal.editando ? 'Partida actualizada' : 'Partida registrada')
   }
 
   const confirmarBorrado = async (id: string) => {
-    await guardarPartidasLocal(partidas.filter((p) => p.id !== id))
+    if (!(await guardarPartidasLocal(partidas.filter((p) => p.id !== id)))) return
     setModal(null)
     mostrarAviso('Partida eliminada')
   }
@@ -99,24 +105,46 @@ export function Registro() {
   const confirmarRenombrar = async (nombreActual: string, nuevo: string) => {
     const nombreFinal = nuevo.trim()
     if (!nombreFinal) return
-    await guardarPartidasLocal(
+    const guardado = await guardarPartidasLocal(
       partidas.map((p) => ({ ...p, seats: p.seats.map((s) => (s.j === nombreActual ? { ...s, j: nombreFinal } : s)) })),
     )
+    if (!guardado) return
     setModal(null)
     setVista({ tipo: 'jugador', nombre: nombreFinal })
     mostrarAviso('Nombre actualizado')
   }
 
   const reemplazarTodo = async (d: PaqueteRevisado) => {
-    await guardarPartidasLocal(d.partidas)
-    if (d.perfiles.length) await guardarPerfiles(d.perfiles)
-    if (d.config) await actualizarConfig(d.config)
+    if (cargandoPerfiles || cargandoConfig) {
+      mostrarAviso('Espera a que terminen de cargarse los perfiles y la configuración antes de restaurar.')
+      return
+    }
+    const configFinal = d.config ? { ...config, ...d.config } : undefined
+    const resultado = await guardarDatosAtomicos(almacen, {
+      partidas: d.partidas,
+      ...(d.perfiles.length ? { perfiles: d.perfiles } : {}),
+      ...(configFinal ? { config: configFinal } : {}),
+    })
+    setPersistente(resultado.ok)
+    if (!resultado.ok) {
+      mostrarAviso(resultado.rollbackOk
+        ? 'No se pudo completar la restauración. Se recuperaron los datos anteriores.'
+        : 'Falló la restauración y también la recuperación automática. No cierres la aplicación; exporta los datos disponibles y revisa el almacenamiento.')
+      return
+    }
+    setPartidas(d.partidas)
+    if (d.perfiles.length) adoptarPerfiles(d.perfiles)
+    if (configFinal) adoptarConfig(configFinal)
     setModal(null)
     setVista({ tipo: 'ranking' })
     mostrarAviso('Datos reemplazados')
   }
 
   const combinar = async (d: PaqueteRevisado) => {
+    if (cargandoPerfiles || cargandoConfig) {
+      mostrarAviso('Espera a que terminen de cargarse los perfiles y la configuración antes de combinar datos.')
+      return
+    }
     const ids = new Set(partidas.map((g) => g.id))
     const huellas = new Set(partidas.map(huellaPartida))
     const partidasFinal = [...partidas]
@@ -146,13 +174,37 @@ export function Registro() {
         mazosNuevos++
       }
     }
-    await Promise.all([guardarPartidasLocal(partidasFinal), guardarPerfiles(perfilesFinal)])
+    const resultado = await guardarDatosAtomicos(almacen, { partidas: partidasFinal, perfiles: perfilesFinal })
+    setPersistente(resultado.ok)
+    if (!resultado.ok) {
+      mostrarAviso(resultado.rollbackOk
+        ? 'No se pudo completar la combinación. Se recuperaron los datos anteriores.'
+        : 'Falló la combinación y también la recuperación automática. No cierres la aplicación; exporta los datos disponibles y revisa el almacenamiento.')
+      return
+    }
+    setPartidas(partidasFinal)
+    adoptarPerfiles(perfilesFinal)
     setModal(null)
     mostrarAviso(`${nuevas} partidas, ${perfilesNuevos} perfiles y ${mazosNuevos} mazos añadidos`)
   }
 
   const restaurarEjemplo = async () => {
-    await Promise.all([guardarPartidasLocal(partidasDemo()), guardarPerfiles(perfilesDemo())])
+    if (cargandoPerfiles || cargandoConfig) {
+      mostrarAviso('Espera a que terminen de cargarse los perfiles y la configuración antes de restaurar el ejemplo.')
+      return
+    }
+    const partidasEjemplo = partidasDemo()
+    const perfilesEjemplo = perfilesDemo()
+    const resultado = await guardarDatosAtomicos(almacen, { partidas: partidasEjemplo, perfiles: perfilesEjemplo })
+    setPersistente(resultado.ok)
+    if (!resultado.ok) {
+      mostrarAviso(resultado.rollbackOk
+        ? 'No se pudieron restaurar los datos de ejemplo. Se recuperaron los datos anteriores.'
+        : 'Falló la restauración y también la recuperación automática. No cierres la aplicación; exporta los datos disponibles y revisa el almacenamiento.')
+      return
+    }
+    setPartidas(partidasEjemplo)
+    adoptarPerfiles(perfilesEjemplo)
     setModal(null)
     setVista({ tipo: 'ranking' })
     mostrarAviso('Datos de ejemplo restaurados')
