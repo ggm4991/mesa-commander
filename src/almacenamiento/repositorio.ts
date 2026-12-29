@@ -68,8 +68,8 @@ export async function guardarDatosAtomicos(
     const escritas: string[] = []
     try {
       for (const [clave, valor] of entradas) {
-        await almacen.set(clave, JSON.stringify(valor))
         escritas.push(clave)
+        await almacen.set(clave, JSON.stringify(valor))
       }
       return { ok: true, rollbackOk: true }
     } catch {
