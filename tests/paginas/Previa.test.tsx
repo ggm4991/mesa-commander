@@ -4,6 +4,7 @@ import { HttpResponse, http } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { crearAlmacenMemoria } from '../../src/almacenamiento/adaptadorMemoria'
+import type { AlmacenPersistente, ValorAlmacen } from '../../src/almacenamiento/tipos'
 import { AlmacenContexto } from '../../src/contextos/AlmacenContexto'
 import { AvisoProvider } from '../../src/componentes/comunes/AvisoProvider'
 import { Previa } from '../../src/paginas/Previa'
@@ -42,6 +43,32 @@ async function esperarCarga() {
 }
 
 describe('Previa', () => {
+  it('bloquea el inicio mientras todavía está leyendo la partida guardada', async () => {
+    const base = crearAlmacenMemoria()
+    let resolver!: (valor: ValorAlmacen) => void
+    const lecturaPendiente = new Promise<ValorAlmacen>((resolve) => {
+      resolver = resolve
+    })
+    const almacen: AlmacenPersistente = {
+      get: (clave) => (clave === 'mesa:juego' ? lecturaPendiente : base.get(clave)),
+      set: (clave, valor) => base.set(clave, valor),
+    }
+    render(
+      <ProveedorQueryDePrueba>
+        <AlmacenContexto.Provider value={almacen}>
+          <AvisoProvider>
+            <Previa onIrAlTablero={vi.fn()} />
+          </AvisoProvider>
+        </AlmacenContexto.Provider>
+      </ProveedorQueryDePrueba>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Empezar partida' })).toBeDisabled()
+    resolver(await base.get('mesa:juego'))
+    await esperarCarga()
+    expect(screen.getByRole('button', { name: 'Empezar partida' })).toBeEnabled()
+  })
+
   it('arranca con 4 asientos vacíos', async () => {
     renderPrevia()
     await esperarCarga()
