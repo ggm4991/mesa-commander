@@ -66,9 +66,10 @@ export function Registro() {
   }
 
   const guardarPartidasLocal = async (nuevas: Partida[]) => {
-    setPartidas(nuevas)
     const ok = await guardarPartidas(almacen, nuevas)
     setPersistente(ok)
+    if (ok) setPartidas(nuevas)
+    else mostrarAviso('No se pudieron guardar los cambios. Se mantiene el registro anterior.')
     return ok
   }
 
@@ -90,13 +91,13 @@ export function Registro() {
   const guardarFormulario = async (partida: Partida) => {
     const i = partidas.findIndex((p) => p.id === partida.id)
     const nuevas = i >= 0 ? partidas.map((p, idx) => (idx === i ? partida : p)) : [...partidas, partida]
-    await guardarPartidasLocal(nuevas)
+    if (!(await guardarPartidasLocal(nuevas))) return
     setModal(null)
     mostrarAviso(modal?.tipo === 'formulario' && modal.editando ? 'Partida actualizada' : 'Partida registrada')
   }
 
   const confirmarBorrado = async (id: string) => {
-    await guardarPartidasLocal(partidas.filter((p) => p.id !== id))
+    if (!(await guardarPartidasLocal(partidas.filter((p) => p.id !== id)))) return
     setModal(null)
     mostrarAviso('Partida eliminada')
   }
@@ -104,17 +105,21 @@ export function Registro() {
   const confirmarRenombrar = async (nombreActual: string, nuevo: string) => {
     const nombreFinal = nuevo.trim()
     if (!nombreFinal) return
-    await guardarPartidasLocal(
+    const guardado = await guardarPartidasLocal(
       partidas.map((p) => ({ ...p, seats: p.seats.map((s) => (s.j === nombreActual ? { ...s, j: nombreFinal } : s)) })),
     )
+    if (!guardado) return
     setModal(null)
     setVista({ tipo: 'jugador', nombre: nombreFinal })
     mostrarAviso('Nombre actualizado')
   }
 
   const reemplazarTodo = async (d: PaqueteRevisado) => {
-    await guardarPartidasLocal(d.partidas)
-    if (d.perfiles.length) await guardarPerfiles(d.perfiles)
+    if (!(await guardarPartidasLocal(d.partidas))) return
+    if (d.perfiles.length && !(await guardarPerfiles(d.perfiles))) {
+      mostrarAviso('Las partidas se guardaron, pero falló el guardado de perfiles. Revisa los datos antes de continuar.')
+      return
+    }
     if (d.config) await actualizarConfig(d.config)
     setModal(null)
     setVista({ tipo: 'ranking' })
@@ -151,13 +156,21 @@ export function Registro() {
         mazosNuevos++
       }
     }
-    await Promise.all([guardarPartidasLocal(partidasFinal), guardarPerfiles(perfilesFinal)])
+    const [partidasGuardadas, perfilesGuardados] = await Promise.all([guardarPartidasLocal(partidasFinal), guardarPerfiles(perfilesFinal)])
+    if (!partidasGuardadas || !perfilesGuardados) {
+      mostrarAviso('La combinación quedó incompleta: revisa el registro y los perfiles antes de continuar.')
+      return
+    }
     setModal(null)
     mostrarAviso(`${nuevas} partidas, ${perfilesNuevos} perfiles y ${mazosNuevos} mazos añadidos`)
   }
 
   const restaurarEjemplo = async () => {
-    await Promise.all([guardarPartidasLocal(partidasDemo()), guardarPerfiles(perfilesDemo())])
+    const [partidasGuardadas, perfilesGuardados] = await Promise.all([guardarPartidasLocal(partidasDemo()), guardarPerfiles(perfilesDemo())])
+    if (!partidasGuardadas || !perfilesGuardados) {
+      mostrarAviso('No se pudieron restaurar todos los datos de ejemplo. Comprueba el registro y los perfiles.')
+      return
+    }
     setModal(null)
     setVista({ tipo: 'ranking' })
     mostrarAviso('Datos de ejemplo restaurados')
