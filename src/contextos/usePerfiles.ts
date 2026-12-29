@@ -7,7 +7,7 @@ import { useAlmacen } from './AlmacenContexto'
 export interface UsePerfiles {
   perfiles: Perfil[]
   cargando: boolean
-  guardarTodos: (perfiles: Perfil[]) => Promise<void>
+  guardarTodos: (perfiles: Perfil[]) => Promise<boolean>
 }
 
 /** Carga los perfiles al montar y expone cómo volver a guardarlos todos, igual que
@@ -42,14 +42,15 @@ export function usePerfiles(): UsePerfiles {
     async (nuevos: Perfil[]) => {
       if (errorLectura) {
         mostrarAviso('No se pueden modificar los perfiles mientras no pueda leerse el almacenamiento.')
-        return
+        return false
       }
       const guardados = await guardarPerfiles(almacen, nuevos)
       if (!guardados) {
         mostrarAviso('No se pudieron guardar los perfiles.')
-        return
+        return false
       }
       setPerfiles(nuevos)
+      return true
     },
     [almacen, errorLectura, mostrarAviso],
   )
