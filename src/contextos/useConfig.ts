@@ -7,7 +7,7 @@ import { useAlmacen } from './AlmacenContexto'
 export interface UseConfig {
   config: Config
   cargando: boolean
-  actualizar: (cambios: Partial<Config>) => Promise<void>
+  actualizar: (cambios: Partial<Config>) => Promise<boolean>
 }
 
 export function useConfig(): UseConfig {
@@ -45,17 +45,18 @@ export function useConfig(): UseConfig {
     async (cambios: Partial<Config>) => {
       if (errorLectura) {
         mostrarAviso('No se puede modificar la configuración mientras no pueda leerse el almacenamiento.')
-        return
+        return false
       }
       const anterior = configRef.current
       const nueva = { ...anterior, ...cambios }
       const guardada = await guardarConfig(almacen, nueva)
       if (!guardada) {
         mostrarAviso('No se pudo guardar la configuración.')
-        return
+        return false
       }
       configRef.current = nueva
       setConfig(nueva)
+      return true
     },
     [almacen, errorLectura, mostrarAviso],
   )
