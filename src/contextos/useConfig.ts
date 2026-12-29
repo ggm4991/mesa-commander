@@ -14,7 +14,6 @@ export interface UseConfig {
 export function useConfig(): UseConfig {
   const almacen = useAlmacen()
   const mostrarAviso = useAviso()
-  const [errorLectura, setErrorLectura] = useState(false)
   const errorLecturaRef = useRef(false)
   const colaActualizacionRef = useRef<Promise<void>>(Promise.resolve())
   const [config, setConfig] = useState<Config>(CONFIG_POR_DEFECTO)
@@ -35,7 +34,6 @@ export function useConfig(): UseConfig {
     }).catch(() => {
       if (!cancelado) {
         errorLecturaRef.current = true
-        setErrorLectura(true)
         setCargando(false)
         mostrarAviso('No se pudo leer la configuración. No se permitirán cambios para evitar sobrescribirla.')
       }
