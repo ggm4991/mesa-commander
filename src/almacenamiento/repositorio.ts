@@ -15,20 +15,21 @@ async function leer<T>(almacen: AlmacenPersistente, clave: string): Promise<T | 
   }
 }
 
-/** Serializa las escrituras por almacén y clave para que una operación lenta
- * no termine sobrescribiendo una actualización más reciente. */
-const colasEscritura = new WeakMap<AlmacenPersistente, Map<string, Promise<boolean>>>()
+/** Serializa todas las escrituras por almacén. Además de evitar escrituras
+ * fuera de orden sobre una misma clave, permite que los lotes sean indivisibles
+ * respecto a las escrituras normales de esta capa. */
+const colasEscritura = new WeakMap<AlmacenPersistente, Promise<void>>()
 
-/** true si se pudo escribir; false si el almacén falló (el llamador decide qué avisar). */
+function encolar<T>(almacen: AlmacenPersistente, operacion: () => Promise<T>): Promise<T> {
+  const anterior = colasEscritura.get(almacen) ?? Promise.resolve()
+  const actual = anterior.catch(() => undefined).then(operacion)
+  colasEscritura.set(almacen, actual.then(() => undefined, () => undefined))
+  return actual
+}
+
+/** true si se pudo escribir; false si el almacén falló. */
 async function escribir(almacen: AlmacenPersistente, clave: string, valor: unknown): Promise<boolean> {
-  let colas = colasEscritura.get(almacen)
-  if (!colas) {
-    colas = new Map()
-    colasEscritura.set(almacen, colas)
-  }
-
-  const anterior = colas.get(clave) ?? Promise.resolve(true)
-  const actual = anterior.catch(() => false).then(async () => {
+  return encolar(almacen, async () => {
     try {
       await almacen.set(clave, JSON.stringify(valor))
       return true
@@ -36,11 +37,53 @@ async function escribir(almacen: AlmacenPersistente, clave: string, valor: unkno
       return false
     }
   })
-  colas.set(clave, actual)
-  void actual.then(() => {
-    if (colas?.get(clave) === actual) colas.delete(clave)
+}
+
+export interface ResultadoLoteAtomico {
+  ok: boolean
+  /** false indica que también falló al menos una restauración; requiere intervención. */
+  rollbackOk: boolean
+}
+
+/** Escribe varias áreas como una sola operación lógica. Si una escritura falla,
+ * restaura los valores previos antes de permitir nuevas escrituras. */
+export async function guardarDatosAtomicos(
+  almacen: AlmacenPersistente,
+  cambios: { partidas?: Partida[]; perfiles?: Perfil[]; config?: Config },
+): Promise<ResultadoLoteAtomico> {
+  const entradas: [string, unknown][] = []
+  if (cambios.partidas !== undefined) entradas.push([CLAVES.partidas, cambios.partidas])
+  if (cambios.perfiles !== undefined) entradas.push([CLAVES.perfiles, cambios.perfiles])
+  if (cambios.config !== undefined) entradas.push([CLAVES.config, cambios.config])
+  if (!entradas.length) return { ok: true, rollbackOk: true }
+
+  return encolar(almacen, async () => {
+    const anteriores = new Map<string, string | null>()
+    try {
+      for (const [clave] of entradas) anteriores.set(clave, (await almacen.get(clave)).value)
+    } catch {
+      return { ok: false, rollbackOk: true }
+    }
+
+    const escritas: string[] = []
+    try {
+      for (const [clave, valor] of entradas) {
+        await almacen.set(clave, JSON.stringify(valor))
+        escritas.push(clave)
+      }
+      return { ok: true, rollbackOk: true }
+    } catch {
+      let rollbackOk = true
+      for (const clave of escritas.reverse()) {
+        try {
+          await almacen.set(clave, anteriores.get(clave) ?? 'null')
+        } catch {
+          rollbackOk = false
+        }
+      }
+      return { ok: false, rollbackOk }
+    }
   })
-  return actual
 }
 
 export function normalizarPartidas(lista: Partida[]): Partida[] {
