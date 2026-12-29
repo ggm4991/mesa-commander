@@ -36,6 +36,7 @@ export function Registro() {
   const { config, actualizar: actualizarConfig } = useConfig()
 
   const [partidas, setPartidas] = useState<Partida[] | null>(null)
+  const [errorCarga, setErrorCarga] = useState(false)
   // Optimista: solo se pone en falso si un guardado de verdad falla, igual que
   // `persistente` en app.html se ponía a `true` en el primer `escribir()` que
   // funcionaba y a `false` en el primero que no.
@@ -46,9 +47,13 @@ export function Registro() {
   const [modal, setModal] = useState<EstadoModal | null>(null)
 
   useEffect(() => {
-    leerPartidas(almacen).then(setPartidas)
-  }, [almacen])
+    leerPartidas(almacen).then(setPartidas).catch(() => {
+      setErrorCarga(true)
+      mostrarAviso('No se pudo leer el registro. No se mostrarán datos vacíos para evitar sobrescribirlos.')
+    })
+  }, [almacen, mostrarAviso])
 
+  if (errorCarga) return <div className="wrap page on"><p role="alert">No se pudo cargar el registro. Tus datos no se han modificado. Recarga cuando el almacenamiento vuelva a estar disponible.</p></div>
   if (!partidas) return null
 
   // Si el jugador de la ficha abierta ya no existe (se borró su única partida, o
