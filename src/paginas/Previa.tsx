@@ -49,6 +49,7 @@ export function Previa({ onIrAlTablero }: Props) {
   const [modal, setModal] = useState<EstadoModal | null>(null)
   const [valorVida, setValorVida] = useState('')
   const [juego, setJuego] = useState<Juego | null>(null)
+  const [errorLecturaJuego, setErrorLecturaJuego] = useState(false)
 
   const sembrado = useRef(false)
   useEffect(() => {
@@ -60,7 +61,10 @@ export function Previa({ onIrAlTablero }: Props) {
   }, [cargandoPerfiles, perfiles])
 
   useEffect(() => {
-    leerJuego(almacen).then(setJuego)
+    leerJuego(almacen).then(setJuego).catch(() => {
+      setErrorLecturaJuego(true)
+      mostrarAviso('No se pudo leer la partida guardada. No iniciaremos otra para evitar sobrescribir datos.')
+    })
   }, [almacen])
 
   const dispo = dispoActual(mesa.length, config.disposicion)
@@ -138,6 +142,10 @@ export function Previa({ onIrAlTablero }: Props) {
   }
 
   const manejarEmpezar = async () => {
+    if (errorLecturaJuego) {
+      mostrarAviso('No se puede iniciar otra partida hasta resolver el problema de almacenamiento.')
+      return
+    }
     const gente = mesa.filter((s): s is Asiento => s != null)
     if (gente.length < 1) {
       mostrarAviso('Sienta al menos a un jugador')
@@ -154,7 +162,11 @@ export function Previa({ onIrAlTablero }: Props) {
       dispo,
       turnoInicial: inicia,
     })
-    await guardarJuego(almacen, nuevoJuego)
+    const guardado = await guardarJuego(almacen, nuevoJuego)
+    if (!guardado) {
+      mostrarAviso('No se pudo guardar la partida. No se ha iniciado.')
+      return
+    }
     onIrAlTablero(nuevoJuego)
   }
 
