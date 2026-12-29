@@ -9,6 +9,25 @@ dist-ssr
 *.local
 .DS_Store
 
+# Local environment and credentials (keep examples versioned)
+.env
+.env.*
+!.env.example
+!.env.*.example
+.npmrc
+
+# Signing keys, certificates and service credentials
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.p8
+*.mobileprovision
+*.provisionprofile
+google-services.json
+
 # Editor
 .vscode/*
 !.vscode/extensions.json
