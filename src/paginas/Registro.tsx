@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { guardarPartidas, leerPartidas } from '../almacenamiento/repositorio'
+import { guardarDatosAtomicos, guardarPartidas, leerPartidas } from '../almacenamiento/repositorio'
 import { useAviso } from '../componentes/comunes/contextoAviso'
 import { useAlmacen } from '../contextos/AlmacenContexto'
 import { useConfig } from '../contextos/useConfig'
@@ -32,8 +32,8 @@ type EstadoModal =
 export function Registro() {
   const almacen = useAlmacen()
   const mostrarAviso = useAviso()
-  const { perfiles, guardarTodos: guardarPerfiles } = usePerfiles()
-  const { config, actualizar: actualizarConfig } = useConfig()
+  const { perfiles, guardarTodos: guardarPerfiles, adoptar: adoptarPerfiles } = usePerfiles()
+  const { config, actualizar: actualizarConfig, adoptar: adoptarConfig } = useConfig()
 
   const [partidas, setPartidas] = useState<Partida[] | null>(null)
   const [errorCarga, setErrorCarga] = useState(false)
@@ -115,15 +115,22 @@ export function Registro() {
   }
 
   const reemplazarTodo = async (d: PaqueteRevisado) => {
-    if (!(await guardarPartidasLocal(d.partidas))) return
-    if (d.perfiles.length && !(await guardarPerfiles(d.perfiles))) {
-      mostrarAviso('Las partidas se guardaron, pero falló el guardado de perfiles. Revisa los datos antes de continuar.')
+    const configFinal = d.config ? { ...config, ...d.config } : undefined
+    const resultado = await guardarDatosAtomicos(almacen, {
+      partidas: d.partidas,
+      ...(d.perfiles.length ? { perfiles: d.perfiles } : {}),
+      ...(configFinal ? { config: configFinal } : {}),
+    })
+    setPersistente(resultado.ok)
+    if (!resultado.ok) {
+      mostrarAviso(resultado.rollbackOk
+        ? 'No se pudo completar la restauración. Se recuperaron los datos anteriores.'
+        : 'Falló la restauración y también la recuperación automática. No cierres la aplicación; exporta los datos disponibles y revisa el almacenamiento.')
       return
     }
-    if (d.config && !(await actualizarConfig(d.config))) {
-      mostrarAviso('Las partidas y perfiles se guardaron, pero falló la configuración. La restauración no se completó.')
-      return
-    }
+    setPartidas(d.partidas)
+    if (d.perfiles.length) adoptarPerfiles(d.perfiles)
+    if (configFinal) adoptarConfig(configFinal)
     setModal(null)
     setVista({ tipo: 'ranking' })
     mostrarAviso('Datos reemplazados')
@@ -159,21 +166,33 @@ export function Registro() {
         mazosNuevos++
       }
     }
-    const [partidasGuardadas, perfilesGuardados] = await Promise.all([guardarPartidasLocal(partidasFinal), guardarPerfiles(perfilesFinal)])
-    if (!partidasGuardadas || !perfilesGuardados) {
-      mostrarAviso('La combinación quedó incompleta: revisa el registro y los perfiles antes de continuar.')
+    const resultado = await guardarDatosAtomicos(almacen, { partidas: partidasFinal, perfiles: perfilesFinal })
+    setPersistente(resultado.ok)
+    if (!resultado.ok) {
+      mostrarAviso(resultado.rollbackOk
+        ? 'No se pudo completar la combinación. Se recuperaron los datos anteriores.'
+        : 'Falló la combinación y también la recuperación automática. No cierres la aplicación; exporta los datos disponibles y revisa el almacenamiento.')
       return
     }
+    setPartidas(partidasFinal)
+    adoptarPerfiles(perfilesFinal)
     setModal(null)
     mostrarAviso(`${nuevas} partidas, ${perfilesNuevos} perfiles y ${mazosNuevos} mazos añadidos`)
   }
 
   const restaurarEjemplo = async () => {
-    const [partidasGuardadas, perfilesGuardados] = await Promise.all([guardarPartidasLocal(partidasDemo()), guardarPerfiles(perfilesDemo())])
-    if (!partidasGuardadas || !perfilesGuardados) {
-      mostrarAviso('No se pudieron restaurar todos los datos de ejemplo. Comprueba el registro y los perfiles.')
+    const partidasEjemplo = partidasDemo()
+    const perfilesEjemplo = perfilesDemo()
+    const resultado = await guardarDatosAtomicos(almacen, { partidas: partidasEjemplo, perfiles: perfilesEjemplo })
+    setPersistente(resultado.ok)
+    if (!resultado.ok) {
+      mostrarAviso(resultado.rollbackOk
+        ? 'No se pudieron restaurar los datos de ejemplo. Se recuperaron los datos anteriores.'
+        : 'Falló la restauración y también la recuperación automática. No cierres la aplicación; exporta los datos disponibles y revisa el almacenamiento.')
       return
     }
+    setPartidas(partidasEjemplo)
+    adoptarPerfiles(perfilesEjemplo)
     setModal(null)
     setVista({ tipo: 'ranking' })
     mostrarAviso('Datos de ejemplo restaurados')
