@@ -65,7 +65,7 @@ export function Previa({ onIrAlTablero }: Props) {
       setErrorLecturaJuego(true)
       mostrarAviso('No se pudo leer la partida guardada. No iniciaremos otra para evitar sobrescribir datos.')
     })
-  }, [almacen])
+  }, [almacen, mostrarAviso])
 
   const dispo = dispoActual(mesa.length, config.disposicion)
 
@@ -121,7 +121,8 @@ export function Previa({ onIrAlTablero }: Props) {
     setMesa((m) => m.map((s, idx) => (idx === indice ? asientoDesde(perfil, mazo) : s)))
     if (mazo && perfil.ultimo !== mazo.id) {
       const actualizado = { ...perfil, ultimo: mazo.id }
-      await guardarTodos(perfiles.map((p) => (p.id === actualizado.id ? actualizado : p)))
+      const guardados = await guardarTodos(perfiles.map((p) => (p.id === actualizado.id ? actualizado : p)))
+      if (!guardados) mostrarAviso('No se pudo actualizar el último mazo del perfil.')
     }
     setModal(null)
   }
@@ -129,14 +130,16 @@ export function Previa({ onIrAlTablero }: Props) {
   const guardarPerfil = async (perfil: Perfil, alGuardarExtra?: (perfil: Perfil) => void) => {
     const i = perfiles.findIndex((x) => x.id === perfil.id)
     const nuevos = i >= 0 ? perfiles.map((x, idx) => (idx === i ? perfil : x)) : [...perfiles, perfil]
-    await guardarTodos(nuevos)
+    const guardados = await guardarTodos(nuevos)
+    if (!guardados) return
     setModal(null)
     alGuardarExtra?.(perfil)
     mostrarAviso('Perfil guardado')
   }
 
   const eliminarPerfil = async (id: string) => {
-    await guardarTodos(perfiles.filter((x) => x.id !== id))
+    const guardados = await guardarTodos(perfiles.filter((x) => x.id !== id))
+    if (!guardados) return
     setModal(null)
     mostrarAviso('Perfil eliminado')
   }
@@ -171,7 +174,11 @@ export function Previa({ onIrAlTablero }: Props) {
   }
 
   const confirmarDescartar = async () => {
-    await guardarJuego(almacen, null)
+    const eliminado = await guardarJuego(almacen, null)
+    if (!eliminado) {
+      mostrarAviso('No se pudo descartar la partida. Se conserva el estado guardado.')
+      return
+    }
     setJuego(null)
     setModal(null)
   }
