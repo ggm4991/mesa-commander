@@ -42,7 +42,7 @@ export function Previa({ onIrAlTablero }: Props) {
   const almacen = useAlmacen()
   const mostrarAviso = useAviso()
   const { perfiles, cargando: cargandoPerfiles, guardarTodos } = usePerfiles()
-  const { config, actualizar: actualizarConfig } = useConfig()
+  const { config, cargando: cargandoConfig, actualizar: actualizarConfig } = useConfig()
 
   const [mesa, setMesa] = useState<(Asiento | null)[]>([null, null, null, null])
   const [inicia, setInicia] = useState<number | null>(null)
@@ -50,6 +50,7 @@ export function Previa({ onIrAlTablero }: Props) {
   const [valorVida, setValorVida] = useState('')
   const [juego, setJuego] = useState<Juego | null>(null)
   const [errorLecturaJuego, setErrorLecturaJuego] = useState(false)
+  const [cargandoJuego, setCargandoJuego] = useState(true)
 
   const sembrado = useRef(false)
   useEffect(() => {
@@ -61,8 +62,12 @@ export function Previa({ onIrAlTablero }: Props) {
   }, [cargandoPerfiles, perfiles])
 
   useEffect(() => {
-    leerJuego(almacen).then(setJuego).catch(() => {
+    leerJuego(almacen).then((guardado) => {
+      setJuego(guardado)
+      setCargandoJuego(false)
+    }).catch(() => {
       setErrorLecturaJuego(true)
+      setCargandoJuego(false)
       mostrarAviso('No se pudo leer la partida guardada. No iniciaremos otra para evitar sobrescribir datos.')
     })
   }, [almacen, mostrarAviso])
@@ -145,6 +150,10 @@ export function Previa({ onIrAlTablero }: Props) {
   }
 
   const manejarEmpezar = async () => {
+    if (cargandoJuego || cargandoPerfiles || cargandoConfig) {
+      mostrarAviso('Espera a que termine la carga de los datos antes de iniciar una partida.')
+      return
+    }
     if (errorLecturaJuego) {
       mostrarAviso('No se puede iniciar otra partida hasta resolver el problema de almacenamiento.')
       return
@@ -316,7 +325,7 @@ export function Previa({ onIrAlTablero }: Props) {
         </p>
 
         <div className="actions" style={{ marginTop: 30 }}>
-          <button className="btn primary" style={{ padding: '12px 22px', fontSize: 16 }} onClick={manejarEmpezar}>
+          <button className="btn primary" style={{ padding: '12px 22px', fontSize: 16 }} onClick={manejarEmpezar} disabled={cargandoJuego || cargandoPerfiles || cargandoConfig}>
             Empezar partida
           </button>
           <button className="btn" onClick={() => setModal({ tipo: 'dado' })}>
