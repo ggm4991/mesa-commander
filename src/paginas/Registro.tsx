@@ -32,8 +32,8 @@ type EstadoModal =
 export function Registro() {
   const almacen = useAlmacen()
   const mostrarAviso = useAviso()
-  const { perfiles, guardarTodos: guardarPerfiles, adoptar: adoptarPerfiles } = usePerfiles()
-  const { config, actualizar: actualizarConfig, adoptar: adoptarConfig } = useConfig()
+  const { perfiles, adoptar: adoptarPerfiles } = usePerfiles()
+  const { config, adoptar: adoptarConfig } = useConfig()
 
   const [partidas, setPartidas] = useState<Partida[] | null>(null)
   const [errorCarga, setErrorCarga] = useState(false)
