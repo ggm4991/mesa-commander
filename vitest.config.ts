@@ -15,11 +15,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'node',
-    // pruebas/ es el runner heredado (node pruebas/ejecutar.js, ver `npm test`);
-    // Vitest solo mira tests/, que es donde vive el código portado.
     include: ['tests/**/*.test.{ts,tsx}'],
-    // Fase 0 no porta lógica todavía, así que tests/ está vacío a propósito.
-    passWithNoTests: true,
     setupFiles: ['./tests/configuracion.ts'],
   },
 })
