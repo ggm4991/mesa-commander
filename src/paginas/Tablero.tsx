@@ -208,12 +208,25 @@ export function Tablero({ juegoInicial, onSalir, onPartidaRegistrada }: Props) {
       mostrarAviso(errores[0])
       return
     }
-    const partidas = await leerPartidas(almacen)
-    await guardarPartidas(almacen, normalizarPartidas([...partidas, registro]))
-    await guardarJuego(almacen, null)
-    setModal(null)
-    mostrarAviso('Partida registrada')
-    onPartidaRegistrada()
+    try {
+      const partidas = await leerPartidas(almacen)
+      const guardada = await guardarPartidas(almacen, normalizarPartidas([...partidas, registro]))
+      if (!guardada) {
+        mostrarAviso('No se pudo guardar el registro. La partida en curso se ha conservado.')
+        return
+      }
+
+      const limpiada = await guardarJuego(almacen, null)
+      setModal(null)
+      if (!limpiada) {
+        mostrarAviso('La partida se ha registrado, pero no se pudo limpiar la copia en curso. Comprueba el registro antes de volver a guardarla.')
+      } else {
+        mostrarAviso('Partida registrada')
+      }
+      onPartidaRegistrada()
+    } catch {
+      mostrarAviso('No se pudo leer o guardar el registro. La partida en curso se ha conservado.')
+    }
   }
 
   return (
