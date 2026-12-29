@@ -6,11 +6,12 @@ import { CONFIG_POR_DEFECTO } from './tipos'
 import type { AlmacenPersistente, Config } from './tipos'
 
 async function leer<T>(almacen: AlmacenPersistente, clave: string): Promise<T | null> {
+  const r = await almacen.get(clave)
+  if (r.value === null) return null
   try {
-    const r = await almacen.get(clave)
-    return r && r.value ? (JSON.parse(r.value) as T) : null
-  } catch {
-    return null
+    return JSON.parse(r.value) as T
+  } catch (error) {
+    throw new Error(`Los datos guardados en "${clave}" están dañados y no se han podido leer.`, { cause: error })
   }
 }
 
